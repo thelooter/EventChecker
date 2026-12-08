@@ -18,6 +18,11 @@ class EventRegistrationTask(
 
     companion object {
         private val sharedListener = object : Listener {}
+
+        internal fun createExecutor(plugin: JavaPlugin): EventExecutor =
+            EventExecutor { _, firedEvent ->
+                plugin.logger.info { "Event: ${firedEvent.eventName}" }
+            }
     }
 
     private val targetPlugin: JavaPlugin
@@ -41,9 +46,7 @@ class EventRegistrationTask(
     override suspend fun execute() {
         taskState = EventTask.State.RUNNING
         val activePlugin = targetPlugin
-        val activeExecutor = executor ?: EventExecutor { _, firedEvent ->
-            activePlugin.logger.info { "Event: ${firedEvent.eventName}" }
-        }
+        val activeExecutor = executor ?: createExecutor(activePlugin)
 
         try {
             val eventClass = Class.forName(event.name).asSubclass(Event::class.java)

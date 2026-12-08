@@ -9,7 +9,6 @@ import io.github.classgraph.ClassInfo
 import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.event.Event
 import org.bukkit.event.HandlerList
-import org.bukkit.plugin.EventExecutor
 import org.bukkit.plugin.java.JavaPlugin
 
 open class EventChecker : JavaPlugin() {
@@ -111,9 +110,7 @@ open class EventChecker : JavaPlugin() {
      * @since 1.3.0
      */
     private fun registerEvents(enabledEvents: List<ClassInfo>) {
-        val sharedExecutor = EventExecutor { _, firedEvent ->
-            logger.info { "Event: ${firedEvent.eventName}" }
-        }
+        val sharedExecutor = EventRegistrationTask.createExecutor(this)
         enabledEvents.forEach {
             eventTaskManager.addTask(EventRegistrationTask(it, this, executor = sharedExecutor))
         }
