@@ -2,66 +2,65 @@ package de.thelooter.eventchecker.events.tasks
 
 import de.thelooter.eventchecker.EventChecker
 import io.github.classgraph.ClassInfo
-import org.apache.commons.lang3.exception.ExceptionUtils
+import kotlinx.coroutines.CancellationException
 import org.bukkit.event.Event
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.plugin.EventExecutor
-import java.util.*
-import kotlin.runCatching
+import org.bukkit.plugin.java.JavaPlugin
 
-class EventRegistrationTask(private val event: ClassInfo) : EventTask {
+class EventRegistrationTask(
+    private val event: ClassInfo,
+    private val plugin: JavaPlugin? = null,
+) : EventTask {
 
     private val listener = object : Listener {}
-    private var state = EventTask.State.SCHEDULED
 
+    private val targetPlugin: JavaPlugin
+        get() = plugin ?: EventChecker.instance
 
-    @Suppress("UNCHECKED_CAST")
-    override fun getEventType(): Class<out Event> {
-        return runCatching {
-            event.loadClass() as Class<out Event>
-        }.getOrElse { EventChecker.instance.logger
-            .severe("Could not find class: ${ExceptionUtils.getStackTrace(it)}")
+    override var taskState: EventTask.State = EventTask.State.SCHEDULED
+        private set
+
+    override val eventType: Class<out Event>
+        get() = runCatching {
+            Class.forName(event.name).asSubclass(Event::class.java)
+        }.getOrElse {
+            targetPlugin.logger.severe("Could not find class: ${it.stackTraceToString()}")
             Event::class.java
         }
-    }
 
-    override fun getEventPriority() = EventPriority.NORMAL
+    override val eventPriority: EventPriority = EventPriority.NORMAL
 
-    override fun getTaskType() = "registration"
+    override val taskType: String = "registration"
 
     override suspend fun execute() {
-            this.state = EventTask.State.RUNNING
-            val executor = EventExecutor { _: Listener?, event: Event ->
-                EventChecker.instance.logger.info(
-                    "Event: ${event.getEventName()}"
-                )
-            }
-
-        runCatching {
-            @Suppress("UNCHECKED_CAST")
-            val eventClass = Class.forName(event.name) as Class<out Event?>
-            if (Arrays.stream(eventClass.declaredMethods).anyMatch { method ->
-                    method.parameterCount == 0 && method.name == "getHandlers"
-                }) {
-                EventChecker.instance.server.pluginManager.registerEvent(
-                    eventClass,
-                    listener,
-                    EventPriority.NORMAL,
-                    executor,
-                    EventChecker.instance
-                )
-            }
-        }.onFailure {
-            EventChecker.instance.logger
-                .severe("Could not find class: ${ExceptionUtils.getStackTrace(it)}")
+        taskState = EventTask.State.RUNNING
+        val activePlugin = targetPlugin
+        val executor = EventExecutor { _, firedEvent ->
+            activePlugin.logger.info("Event: ${firedEvent.eventName}")
         }
 
-        this.state = EventTask.State.FINISHED
+        try {
+            val eventClass = Class.forName(event.name).asSubclass(Event::class.java)
+            val hasHandlerList = eventClass.declaredMethods.any { method ->
+                method.parameterCount == 0 && method.name == "getHandlers"
+            }
+            if (hasHandlerList) {
+                activePlugin.server.pluginManager.registerEvent(
+                    eventClass,
+                    listener,
+                    eventPriority,
+                    executor,
+                    activePlugin,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            activePlugin.logger.severe("Could not find class: ${t.stackTraceToString()}")
+        } finally {
+            taskState = EventTask.State.FINISHED
+        }
     }
-
-    override fun getTaskState(): EventTask.State {
-        return this.state
-    }
-
 }

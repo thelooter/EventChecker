@@ -5,23 +5,33 @@ plugins {
     alias(libs.plugins.maven.publish)
 }
 
+version = "1.5.0"
+group = "de.thelooter"
+
+java {
+    toolchain.languageVersion.set(JavaLanguageVersion.of(21))
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+jacoco {
+    toolVersion = "0.8.16"
+}
+
 dependencies {
     compileOnly(libs.paper.api)
-    compileOnly(libs.jetbrains.annotations)
 
-    implementation(libs.kotlin.stdlib)
     implementation(libs.classgraph)
-    implementation(libs.apache.commons.lang3)
     implementation(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.paper.api)
-    testImplementation(libs.junit.jupiter.api)
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockbukkit)
-    testImplementation(libs.hamcrest)
 
-    testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
-
 }
 
 dependencyLocking {
@@ -30,19 +40,7 @@ dependencyLocking {
     ignoredDependencies.add("io.papermc.paper:paper-api")
 }
 
-version = "1.5.0"
-group = "de.thelooter"
-
 tasks {
-
-    java {
-        toolchain.languageVersion.set(JavaLanguageVersion.of(21))
-    }
-
-    kotlin {
-        jvmToolchain(21)
-    }
-
     jar {
         archiveVersion.set(project.version.toString())
         archiveClassifier.set("plain")
@@ -50,12 +48,14 @@ tasks {
 
     shadowJar {
         relocate("io.github.classgraph", "de.thelooter.classgraph")
-        relocate("org.apache.commons", "de.thelooter.commons")
 
         archiveBaseName.set("eventchecker")
         archiveClassifier.set("")
         archiveVersion.set(project.version.toString())
 
+        filesMatching("META-INF/**") {
+            duplicatesStrategy = DuplicatesStrategy.INCLUDE
+        }
         mergeServiceFiles()
     }
 
@@ -70,10 +70,6 @@ tasks {
             .getOrElse((Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1))
 
         finalizedBy(jacocoTestReport)
-    }
-
-    jacoco {
-        toolVersion = "0.8.15"
     }
 
     jacocoTestReport {
@@ -112,7 +108,6 @@ tasks {
         isPreserveFileTimestamps = false
         isReproducibleFileOrder = true
     }
-
 }
 
 publishing {

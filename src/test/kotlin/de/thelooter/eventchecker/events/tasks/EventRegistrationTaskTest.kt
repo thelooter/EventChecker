@@ -1,58 +1,81 @@
 package de.thelooter.eventchecker.events.tasks
 
+import de.thelooter.eventchecker.EventChecker
 import io.github.classgraph.ClassGraph
 import io.github.classgraph.ClassInfo
+import io.github.classgraph.ScanResult
+import kotlinx.coroutines.runBlocking
 import org.bukkit.event.Event
 import org.bukkit.event.EventPriority
 import org.bukkit.event.entity.EntityDamageEvent
+import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.mockbukkit.mockbukkit.MockBukkit
 
 internal class EventRegistrationTaskTest {
 
     private lateinit var eventRegistrationTask: EventRegistrationTask
 
+    companion object {
+        private lateinit var scanResult: ScanResult
+        private lateinit var entityDamageEventInfo: ClassInfo
+        private lateinit var nonEventClassInfo: ClassInfo
+
+        @JvmStatic
+        @BeforeAll
+        fun scanOnce() {
+            scanResult = ClassGraph()
+                .enableClasspath()
+                .enableClassInfo()
+                .acceptClasses(
+                    EntityDamageEvent::class.java.name,
+                    EventRegistrationTask::class.java.name,
+                )
+                .scan()
+            entityDamageEventInfo = requireNotNull(scanResult.getClassInfo(EntityDamageEvent::class.java.name))
+            nonEventClassInfo = requireNotNull(scanResult.getClassInfo(EventRegistrationTask::class.java.name))
+        }
+
+        @JvmStatic
+        @AfterAll
+        fun closeScan() {
+            scanResult.close()
+        }
+    }
+
     @BeforeEach
     fun setUp() {
-        val event = ClassGraph()
-            .enableClassInfo()
-            .scan()
-            .getClassInfo(Event::class.java.getName())
-            .subclasses
-            .filter { info: ClassInfo -> !info.isAbstract }
-            .filter { info: ClassInfo -> info.name == "org.bukkit.event.entity.EntityDamageEvent" }
-            .first()
-
-        eventRegistrationTask = EventRegistrationTask(event)
+        eventRegistrationTask = EventRegistrationTask(entityDamageEventInfo)
     }
 
     @Test
     @DisplayName("Test Event Type")
-    fun testgetEventType() {
+    fun testGetEventType() {
         assertEquals(
-            "org.bukkit.event.entity.EntityDamageEvent",
-            eventRegistrationTask.getEventType().name
+            EntityDamageEvent::class.java.name,
+            eventRegistrationTask.eventType.name,
         )
     }
 
     @Test
     @DisplayName("Test Event Priority")
-    fun testgetEventPriority() {
+    fun testGetEventPriority() {
         assertEquals(
             EventPriority.NORMAL,
-            eventRegistrationTask.getEventPriority()
+            eventRegistrationTask.eventPriority,
         )
     }
 
     @Test
     @DisplayName("Test Task Type")
-    fun testgetTaskType() {
+    fun testGetTaskType() {
         assertEquals(
             "registration",
-            eventRegistrationTask.getTaskType()
+            eventRegistrationTask.taskType,
         )
     }
 
@@ -61,7 +84,41 @@ internal class EventRegistrationTaskTest {
     fun testGetStateDefault() {
         assertEquals(
             EventTask.State.SCHEDULED,
-            eventRegistrationTask.getTaskState()
+            eventRegistrationTask.taskState,
         )
+    }
+
+    @Test
+    @DisplayName("Test Execute Registers Event Using Default Plugin Instance")
+    fun testExecuteWithDefaultPluginInstance() {
+        MockBukkit.mock()
+        try {
+            MockBukkit.load(EventChecker::class.java)
+            runBlocking {
+                eventRegistrationTask.execute()
+            }
+            assertEquals(EventTask.State.FINISHED, eventRegistrationTask.taskState)
+        } finally {
+            MockBukkit.unmock()
+        }
+    }
+
+    @Test
+    @DisplayName("Test Invalid Event Class Falls Back Gracefully")
+    fun testInvalidEventClassFallback() {
+        MockBukkit.mock()
+        try {
+            val plugin = MockBukkit.load(EventChecker::class.java)
+            val invalidTask = EventRegistrationTask(nonEventClassInfo, plugin)
+
+            assertEquals(Event::class.java, invalidTask.eventType)
+
+            runBlocking {
+                invalidTask.execute()
+            }
+            assertEquals(EventTask.State.FINISHED, invalidTask.taskState)
+        } finally {
+            MockBukkit.unmock()
+        }
     }
 }

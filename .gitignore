@@ -6,3 +6,6 @@ build
 
 # Ignore IntelliJ project-specific cache directory
 .idea
+
+# Ignore Kotlin build sessions directory
+.kotlin

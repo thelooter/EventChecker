@@ -6,84 +6,75 @@ import de.thelooter.eventchecker.events.EventTaskManager
 import de.thelooter.eventchecker.events.tasks.EventRegistrationTask
 import io.github.classgraph.ClassGraph
 import io.github.classgraph.ClassInfo
-import org.apache.commons.lang3.exception.ExceptionUtils
 import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.event.Event
 import org.bukkit.event.HandlerList
 import org.bukkit.plugin.java.JavaPlugin
-import java.io.File
-import java.util.*
 
 open class EventChecker : JavaPlugin() {
 
     companion object {
-        var eventNames: MutableList<String> = ArrayList()
+        private val _eventNames = mutableListOf<String>()
+        val eventNames: List<String>
+            get() = _eventNames
+
         lateinit var instance: JavaPlugin
+            private set
+
         val eventTaskManager = EventTaskManager()
     }
 
-    /**
-     * This method is the onEnable() method of the EventChecker class. It is called when the plugin is enabled.
-     * It performs various setup and initialization tasks.
-     */
     override fun onEnable() {
         instance = this
-        val events = ClassGraph()
-            .enableClassInfo()
-            .scan()
-            .getClassInfo(Event::class.java.name)
-            .subclasses
-            .filter { info: ClassInfo -> !info.isAbstract }
 
-        events.forEach {
-            eventNames.add(it.name)
-        }
-
-        val configFile = File(dataFolder, "config.yml").apply {
+        val configFile = dataFolder.resolve("config.yml").apply {
             if (!exists()) {
                 parentFile.mkdirs()
                 saveDefaultConfig()
             }
         }
 
-
         val config = YamlConfiguration().apply {
-            try {
+            runCatching {
                 load(configFile)
-            } catch (e: Exception) {
-                logger.severe("Could not load config.yml: ${ExceptionUtils.getStackTrace(e)}")
+            }.onFailure {
+                logger.severe("Could not load config.yml: ${it.stackTraceToString()}")
             }
         }
 
+        val blacklistEnabled = config.getBoolean("blacklist", false)
+        val excludedEvents = config.getStringList("excluded-events").toSet()
 
-        val blackList = config.getBoolean("blacklist", false)
-        val excludedEvents = config.getStringList("excluded-events")
+        val whitelistEnabled = config.getBoolean("whitelist", false)
+        val includedEvents = config.getStringList("included-events").toSet()
 
-        val whiteList = config.getBoolean("whitelist", false)
-        val includedEvents = config.getStringList("included-events")
-
-        if (blackList && whiteList) {
+        if (blacklistEnabled && whitelistEnabled) {
             logger.severe("Both blacklist and whitelist are enabled. Please disable one of them.")
             return
         }
 
-        val enabledEventsBlackList: List<ClassInfo> = events.filter {
-            !excludedEvents.contains(it.name.substring(it.name.lastIndexOf(".") + 1))
-        }
+        ClassGraph()
+            .enableClasspath()
+            .enableClassInfo()
+            .scan()
+            .use { scanResult ->
+                val events = scanResult
+                    .getAllSubclasses(Event::class.java)
+                    .filterNot(ClassInfo::isAbstract)
 
-        val enabledEventsWhiteList: List<ClassInfo> = events.filter {
-            includedEvents.contains(it.name.substring(it.name.lastIndexOf(".") + 1))
-        }
+                _eventNames.clear()
+                _eventNames.addAll(events.map(ClassInfo::getName))
 
-        if (blackList) {
-            this registerEvents enabledEventsBlackList
-        } else if (whiteList) {
-            this registerEvents enabledEventsWhiteList
-        } else {
-            this registerEvents events
-        }
+                val enabledEvents = when {
+                    blacklistEnabled -> events.filterNot { it.name.substringAfterLast('.') in excludedEvents }
+                    whitelistEnabled -> events.filter { it.name.substringAfterLast('.') in includedEvents }
+                    else -> events
+                }
 
-        logger.info("HandlerList size: " + HandlerList.getHandlerLists().size)
+                registerEvents(enabledEvents)
+            }
+
+        logger.info("HandlerList size: ${HandlerList.getHandlerLists().size}")
 
         getCommand("eventchecker")?.apply {
             setExecutor(EventCheckerCommand())
@@ -92,23 +83,16 @@ open class EventChecker : JavaPlugin() {
     }
 
     /**
-     * Registers all events in the given list.
-     * @param enabledEvent The list of events to register.
+     * Registers all events in [enabledEvents].
      *
      * @since 1.3.0
      */
-    private infix fun registerEvents(enabledEvent: List<ClassInfo>) {
-        enabledEvent.forEach {
-            eventTaskManager.addTask(EventRegistrationTask(it))
-        }
-
+    private fun registerEvents(enabledEvents: List<ClassInfo>) {
+        enabledEvents.forEach { eventTaskManager.addTask(EventRegistrationTask(it, this)) }
         eventTaskManager.processTasks()
 
-        val eventNames = enabledEvent.map {
-            it.name.substring(it.name.lastIndexOf(".") + 1)
-        }
-        logger.info("Enabled events: " + eventNames.joinToString(", "))
-        logger.info("Number of enabled events: " + eventNames.size)
+        val simpleNames = enabledEvents.map { it.name.substringAfterLast('.') }
+        logger.info("Enabled events: ${simpleNames.joinToString(", ")}")
+        logger.info("Number of enabled events: ${simpleNames.size}")
     }
-
 }
