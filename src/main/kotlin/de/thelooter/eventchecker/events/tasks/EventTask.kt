@@ -6,40 +6,43 @@ import org.bukkit.event.EventPriority
 interface EventTask {
 
     /**
-     * Gets the Type of the Event that should be used
-     * @return The Type of the Event
+     * The type of the [Event] handled by this task.
+     *
      * @since 1.3.0
      */
-    fun getEventType(): Class<out Event>
+    val eventType: Class<out Event>
 
     /**
-     * Gets the EventPriority that should be used
-     * @return The EventPriority
+     * The [EventPriority] used for this task.
+     *
      * @since 1.3.0
      */
-    fun getEventPriority(): EventPriority
+    val eventPriority: EventPriority
 
     /**
-     * Gets the Type of task that should be performed
-     * @return The EventExecutor
+     * The type of task to perform.
+     *
      * @since 1.3.0
      */
-    fun getTaskType(): String
+    val taskType: String
 
     /**
-     * The Code that should be executed
+     * The current lifecycle [State] of the task.
+     *
+     * @since 1.3.0
+     */
+    val taskState: State
+
+    /**
+     * Executes this task.
+     *
      * @since 1.3.0
      */
     suspend fun execute()
 
-    /**
-     * Gets the State of the Task
-     * @return The State of the Task
-     * @since 1.3.0
-     */
-    fun getTaskState(): State
-
     enum class State {
-        SCHEDULED, RUNNING, FINISHED
+        SCHEDULED,
+        RUNNING,
+        FINISHED,
     }
 }

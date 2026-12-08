@@ -7,62 +7,55 @@ import org.bukkit.event.EventPriority
 
 class EventTaskManager {
 
-    private val tasks: ArrayDeque<EventTask> = ArrayDeque()
-
+    private val _tasks = ArrayDeque<EventTask>()
 
     /**
-     * Adds a new Task to the TaskManager
-     * @param task The Task that should be added
+     * All currently queued tasks.
+     *
+     * @since 1.3.0
+     */
+    val tasks: List<EventTask>
+        get() = _tasks.toList()
+
+    /**
+     * Adds a new [task] to the queue.
+     *
      * @since 1.3.0
      */
     fun addTask(task: EventTask) {
-        tasks.addLast(task)
+        _tasks.addLast(task)
     }
 
     /**
-     * Gets all Tasks from the TaskManager
+     * Returns all queued tasks matching the given [type].
+     *
      * @since 1.3.0
      */
-    fun getTasks(): List<EventTask> {
-        return tasks
-    }
+    fun getTasksByType(type: String): List<EventTask> =
+        _tasks.filter { it.taskType == type }
 
     /**
-     * Gets all Tasks from the TaskManager filtered by the Type
-     * @return All Tasks with the given Type
+     * Returns all queued tasks matching the given [event] class.
+     *
      * @since 1.3.0
      */
-    fun getTasksByType(type: String): List<EventTask> {
-        return tasks.filter { task -> task.getTaskType() == type }
-    }
+    fun getTasksByEvent(event: Class<out Event>): List<EventTask> =
+        _tasks.filter { it.eventType == event }
 
     /**
-     * Gets a selection of Tasks from the TaskManager filtered by the [Event]
-     * @return All Tasks with the given [Event]
+     * Returns all queued tasks matching the given [priority].
+     */
+    fun getTasksByPriority(priority: EventPriority): List<EventTask> =
+        _tasks.filter { it.eventPriority == priority }
+
+    /**
+     * Processes all queued tasks in FIFO order.
+     *
      * @since 1.3.0
      */
-    fun getTasksByEvent(event: Class<out Event>): List<EventTask> {
-        return tasks.filter { task -> task.getEventType() == event }
-    }
-
-    /**
-     * Gets a selection of Tasks from the TaskManager filtered by the [EventPriority]
-    * @return All Tasks with the given [EventPriority]
-     */
-    fun getTasksByPriority(priority: EventPriority): List<EventTask> {
-        return tasks.filter { it.getEventPriority() == priority }
-    }
-
-    /**
-     * Processes all Tasks
-     * @since 1.3.0
-     */
-    fun processTasks() {
-        while (tasks.isNotEmpty()) {
-            val task = tasks.removeFirst()
-            runBlocking {
-                task.execute()
-            }
+    fun processTasks() = runBlocking {
+        while (_tasks.isNotEmpty()) {
+            _tasks.removeFirst().execute()
         }
     }
 }
