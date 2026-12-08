@@ -53,6 +53,10 @@ tasks {
         archiveClassifier.set("")
         archiveVersion.set(project.version.toString())
 
+        minimize {
+            exclude(dependency("io.github.classgraph:.*:.*"))
+        }
+
         filesMatching("META-INF/**") {
             duplicatesStrategy = DuplicatesStrategy.INCLUDE
         }
