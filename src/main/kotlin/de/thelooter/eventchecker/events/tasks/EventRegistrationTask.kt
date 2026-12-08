@@ -12,9 +12,13 @@ import org.bukkit.plugin.java.JavaPlugin
 class EventRegistrationTask(
     private val event: ClassInfo,
     private val plugin: JavaPlugin? = null,
+    private val listener: Listener = sharedListener,
+    private val executor: EventExecutor? = null,
 ) : EventTask {
 
-    private val listener = object : Listener {}
+    companion object {
+        private val sharedListener = object : Listener {}
+    }
 
     private val targetPlugin: JavaPlugin
         get() = plugin ?: EventChecker.instance
@@ -37,8 +41,8 @@ class EventRegistrationTask(
     override suspend fun execute() {
         taskState = EventTask.State.RUNNING
         val activePlugin = targetPlugin
-        val executor = EventExecutor { _, firedEvent ->
-            activePlugin.logger.info("Event: ${firedEvent.eventName}")
+        val activeExecutor = executor ?: EventExecutor { _, firedEvent ->
+            activePlugin.logger.info { "Event: ${firedEvent.eventName}" }
         }
 
         try {
@@ -51,7 +55,7 @@ class EventRegistrationTask(
                     eventClass,
                     listener,
                     eventPriority,
-                    executor,
+                    activeExecutor,
                     activePlugin,
                 )
             }

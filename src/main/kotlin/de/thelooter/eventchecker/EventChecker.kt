@@ -9,11 +9,33 @@ import io.github.classgraph.ClassInfo
 import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.event.Event
 import org.bukkit.event.HandlerList
+import org.bukkit.plugin.EventExecutor
 import org.bukkit.plugin.java.JavaPlugin
 
 open class EventChecker : JavaPlugin() {
 
     companion object {
+        private val REJECTED_SCAN_PACKAGES = arrayOf(
+            "kotlin",
+            "kotlinx",
+            "com.google",
+            "io.netty",
+            "org.apache",
+            "it.unimi.dsi",
+            "com.mojang",
+            "net.kyori",
+            "org.yaml",
+            "org.slf4j",
+            "org.junit",
+            "org.mockbukkit",
+            "net.bytebuddy",
+            "org.hamcrest",
+            "io.github.classgraph",
+            "de.thelooter.classgraph",
+            "org.joml",
+            "org.objectweb.asm",
+        )
+
         private val _eventNames = mutableListOf<String>()
         val eventNames: List<String>
             get() = _eventNames
@@ -56,6 +78,7 @@ open class EventChecker : JavaPlugin() {
         ClassGraph()
             .enableClasspath()
             .enableClassInfo()
+            .rejectPackages(*REJECTED_SCAN_PACKAGES)
             .scan()
             .use { scanResult ->
                 val events = scanResult
@@ -88,7 +111,12 @@ open class EventChecker : JavaPlugin() {
      * @since 1.3.0
      */
     private fun registerEvents(enabledEvents: List<ClassInfo>) {
-        enabledEvents.forEach { eventTaskManager.addTask(EventRegistrationTask(it, this)) }
+        val sharedExecutor = EventExecutor { _, firedEvent ->
+            logger.info { "Event: ${firedEvent.eventName}" }
+        }
+        enabledEvents.forEach {
+            eventTaskManager.addTask(EventRegistrationTask(it, this, executor = sharedExecutor))
+        }
         eventTaskManager.processTasks()
 
         val simpleNames = enabledEvents.map { it.name.substringAfterLast('.') }
