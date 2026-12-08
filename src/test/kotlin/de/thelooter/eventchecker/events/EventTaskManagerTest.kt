@@ -1,6 +1,7 @@
 package de.thelooter.eventchecker.events
 
 import de.thelooter.eventchecker.events.tasks.EventRegistrationTask
+import de.thelooter.eventchecker.events.tasks.EventTask
 import io.github.classgraph.ClassGraph
 import io.github.classgraph.ClassInfo
 import io.github.classgraph.ScanResult
@@ -67,6 +68,7 @@ internal class EventTaskManagerTest {
         val tasksByType = eventTaskManager.getTasksByType("registration")
         assertEquals(1, tasksByType.size)
         assertTrue(task in tasksByType)
+        assertTrue(eventTaskManager.getTasksByType("other").isEmpty())
     }
 
     @Test
@@ -78,6 +80,7 @@ internal class EventTaskManagerTest {
         val tasksByEvent = eventTaskManager.getTasksByEvent(eventClass)
         assertEquals(1, tasksByEvent.size)
         assertTrue(task in tasksByEvent)
+        assertTrue(eventTaskManager.getTasksByEvent(Event::class.java).isEmpty())
     }
 
     @Test
@@ -88,5 +91,31 @@ internal class EventTaskManagerTest {
         val tasksByPriority = eventTaskManager.getTasksByPriority(EventPriority.NORMAL)
         assertEquals(1, tasksByPriority.size)
         assertTrue(task in tasksByPriority)
+        assertTrue(eventTaskManager.getTasksByPriority(EventPriority.HIGH).isEmpty())
+    }
+
+    @Test
+    fun testProcessTasksExecutesAndDrainsQueue() {
+        var executed = false
+        val fakeTask = object : EventTask {
+            override val eventType: Class<out Event> = Event::class.java
+            override val eventPriority: EventPriority = EventPriority.NORMAL
+            override val taskType: String = "fake"
+            override var taskState: EventTask.State = EventTask.State.SCHEDULED
+                private set
+
+            override suspend fun execute() {
+                executed = true
+                taskState = EventTask.State.FINISHED
+            }
+        }
+
+        eventTaskManager.processTasks()
+        eventTaskManager.addTask(fakeTask)
+        eventTaskManager.processTasks()
+
+        assertTrue(executed)
+        assertEquals(EventTask.State.FINISHED, fakeTask.taskState)
+        assertTrue(eventTaskManager.tasks.isEmpty())
     }
 }

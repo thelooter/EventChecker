@@ -33,6 +33,12 @@ internal class EventCheckerCommandCompleterTest {
     }
 
     @Test
+    fun testCompleteNonListSubcommand() {
+        assertTrue(server.getCommandTabComplete(player, "eventchecker reload ").isEmpty())
+        assertTrue(server.getCommandTabComplete(player, "eventchecker reload extra ").isEmpty())
+    }
+
+    @Test
     fun testCompleteList() {
         val completions = server.getCommandTabComplete(player, "eventchecker list ")
         assertTrue("all" in completions)

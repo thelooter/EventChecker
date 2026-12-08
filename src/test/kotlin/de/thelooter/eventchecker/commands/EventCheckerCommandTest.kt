@@ -52,6 +52,13 @@ internal class EventCheckerCommandTest {
     }
 
     @Test
+    fun testUnknownSubcommand() {
+        grantAdminPermission()
+        player.performCommand("eventchecker reload")
+        assertNull(player.nextComponentMessage())
+    }
+
+    @Test
     fun testList() {
         grantAdminPermission()
         player.performCommand("eventchecker list")
@@ -65,6 +72,27 @@ internal class EventCheckerCommandTest {
         grantAdminPermission()
         player.performCommand("eventchecker list all")
         assertNextMessage(Component.text("Usage: /eventchecker list all <page>", NamedTextColor.RED))
+    }
+
+    @Test
+    fun testListInvalidTypeNoPage() {
+        grantAdminPermission()
+        player.performCommand("eventchecker list invalid")
+        assertNull(player.nextComponentMessage())
+    }
+
+    @Test
+    fun testListInvalidTypeWithPage() {
+        grantAdminPermission()
+        player.performCommand("eventchecker list invalid 1")
+        assertNull(player.nextComponentMessage())
+    }
+
+    @Test
+    fun testListTooManyArgs() {
+        grantAdminPermission()
+        player.performCommand("eventchecker list all 1 extra")
+        assertNull(player.nextComponentMessage())
     }
 
     @Test
@@ -124,6 +152,19 @@ internal class EventCheckerCommandTest {
         player.performCommand("eventchecker list whitelist 1")
         assertNextMessage(Component.text("The whitelist is disabled!", NamedTextColor.RED))
         assertNull(player.nextComponentMessage())
+    }
+
+    @Test
+    fun testListWhitelistPageWithEntries() {
+        grantAdminPermission()
+        EventChecker.instance.config.set("whitelist", true)
+        EventChecker.instance.config.set("included-events", listOf("EntityDamageEvent"))
+        player.performCommand("eventchecker list whitelist 1")
+        assertNextMessage(Component.text("Whitelisted Events (Page 1):", NamedTextColor.GRAY))
+        assertNextMessage(
+            Component.text("- ", NamedTextColor.DARK_GRAY)
+                .append(Component.text("EntityDamageEvent", NamedTextColor.GRAY)),
+        )
     }
 
     @Test
